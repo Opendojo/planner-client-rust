@@ -1,1 +1,197 @@
 # planner-client-rust
+
+[![docs](https://img.shields.io/badge/docs-rustdoc-blue)](https://Opendojo.github.io/planner-client-rust/planner_client/)
+[![license](https://img.shields.io/badge/license-AGPL--3.0--or--later-blue)](LICENSE)
+
+**`planner-client`** is a Rust library for talking to
+[`planner-server`](https://github.com/Opendojo/planner-server) from any Rust
+program. It speaks the server's v1 HTTP contract exactly: JSON:API 1.1
+envelopes, Bearer API keys, `ETag` / `If-Match` optimistic concurrency, typed
+problem-detail errors, and the iCalendar task vocabulary.
+
+This repository contains **no server and no CLI** — only the client library.
+The upstream contract is
+[`openapi/planner.openapi.yaml`](https://github.com/Opendojo/planner-server/blob/main/openapi/planner.openapi.yaml)
+and the server's [AGENTS.md](https://github.com/Opendojo/planner-server/blob/main/AGENTS.md).
+Agents working here must read [AGENTS.md](AGENTS.md) first; it carries the
+binding rules.
+
+## Why a client crate
+
+The server deliberately exposes a raw HTTP contract. A caller otherwise has
+to re-implement JSON:API envelopes, the `"v{n}"` ETag grammar, the status
+graph, `Retry-After`, and safe error mapping in every program. This crate
+keeps that in one place, with one dependency boundary: swap the HTTP stack
+through the public `Transport` trait without changing your domain code.
+
+## Install
+
+Add to `Cargo.toml`:
+
+```toml
+[dependencies]
+planner-client = "0.1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+```
+
+Requires Rust **1.100.1** or newer (edition 2024). The default `reqwest`
+feature uses rustls for TLS 1.3 — no OpenSSL system dependency. To bring your
+own HTTP stack, disable defaults and implement `Transport`:
+
+```toml
+planner-client = { version = "0.1", default-features = false }
+```
+
+## Quickstart
+
+```rust,no_run
+use planner_client::{Client, ListOptions, TaskDraft, TaskPatch, TaskStatus};
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // Get the key from a secret manager; never bake it into source code.
+    let api_key = std::env::var("PLANNER_API_KEY")?;
+    let client = Client::builder("https://planner.example", &api_key)?.build()?;
+
+    let task = client
+        .create_task(&TaskDraft::new("Write the report").priority(1))
+        .await?;
+    println!("created {} (version {})", task.id(), task.version());
+
+    let page = client.list_tasks(&ListOptions::default()).await?;
+    for item in &page.tasks {
+        println!("{}: {}", item.id(), item.title);
+    }
+
+    // Writes must carry the ETag of the version being replaced.
+    let updated = client
+        .update_task(&task.id(), &TaskPatch::new().status(TaskStatus::NeedsAction), &task.etag())
+        .await?;
+    client.delete_task(&updated.id(), &updated.etag()).await?;
+    Ok(())
+}
+```
+
+The ETag is a response header (`"v1"`, quotes included) in the server's
+contract, derived from `Task::version()`. `Task::etag()` reconstructs it, and
+`update_task` / `delete_task` send it as `If-Match`. A stale value yields
+`ErrorKind::PreconditionFailed` (`412`); an illegal status edge yields
+`ErrorKind::Conflict` (`409`).
+
+## API coverage
+
+| Server endpoint | Client method | Scope |
+|---|---|---|
+| `GET /healthz` | `health()` | none |
+| `GET /readyz` | `ready()` | none |
+| `GET /api/v1/tasks` | `list_tasks(&ListOptions)` | `read` |
+| `POST /api/v1/tasks` | `create_task(&TaskDraft)` | `write` |
+| `GET /api/v1/tasks/{id}` | `get_task(&TaskId)` | `read` |
+| `PATCH /api/v1/tasks/{id}` | `update_task(&TaskId, &TaskPatch, &ETag)` | `write` |
+| `DELETE /api/v1/tasks/{id}` | `delete_task(&TaskId, &ETag)` | `write` |
+| `GET /api/v1/openapi.json` | `openapi_document()` | `read` |
+
+Filtering and pagination:
+
+```rust,no_run
+# use planner_client::{Client, ListOptions, TaskStatus};
+# async fn example(client: &Client<planner_client::ReqwestTransport>) -> Result<(), planner_client::Error> {
+use planner_client::TaskId;
+let id = TaskId::parse("019963f0-1e4a-7d6b-8c12-2f5b6b7a9c01")
+    .map_err(|e| planner_client::Error::InvalidTaskId(e))?;
+let options = ListOptions::default()
+    .status(TaskStatus::InProcess)
+    .assignee("alice")
+    .page(1, 25);
+let page = client.list_tasks(&options).await?;
+let one = client.get_task(&id).await?;
+# Ok(())
+# }
+```
+
+`ListOptions` emits `page[number]` / `page[size]` literally — the server
+parses the raw query string and rejects percent-encoded bracket keys.
+
+## Errors
+
+Every 4xx/5xx response becomes `Error::Api { status, kind, problem }`:
+
+```rust,no_run
+# use planner_client::{Error, ErrorKind};
+# fn example(err: Error) {
+match err {
+    Error::Api { kind: ErrorKind::PreconditionFailed, .. } => {
+        // Re-fetch the task and retry with its fresh ETag.
+    }
+    Error::Api { kind: ErrorKind::Conflict, .. } => {
+        // Illegal status transition: consult the task status graph.
+    }
+    Error::Api { problem, .. } if problem.retry_after_secs.is_some() => {
+        // 429: honour problem.retry_after_secs before retrying.
+    }
+    other => eprintln!("planner request failed: {other}"),
+}
+# }
+```
+
+`Error::Transport` covers connection/TLS failures; `Error::Decode` covers
+malformed or unexpected bodies; `Error::Validation` covers local input
+checks that fail before a request is sent. The API key is redacted in
+`Debug` output and never appears in an error message.
+
+## Bring your own transport
+
+```rust
+use planner_client::{Request, Response, Transport, TransportError};
+
+#[derive(Debug)]
+struct MyTransport;
+
+impl Transport for MyTransport {
+    async fn send(&self, request: Request) -> Result<Response, TransportError> {
+        // Build the HTTP request with your client of choice.
+        // `request.url`, `request.headers`, `request.body` are plain data.
+        let _ = request;
+        Ok(Response {
+            status: 204,
+            headers: Vec::new(),
+            body: Vec::new(),
+        })
+    }
+}
+```
+
+Then `Client::new(MyTransport, base_url, api_key)?` works without the
+default features. A custom transport is responsible for its own TLS and
+timeout policy.
+
+## Standards & compliance
+
+JSON:API 1.1 (wire envelopes and `application/vnd.api+json`) · RFC 9110
+(`ETag` / `If-Match`) · RFC 9457 (problem members inside JSON:API `errors`,
+with a numeric `status`) · RFC 6750 (Bearer keys) · RFC 8446 (TLS 1.3 via
+rustls) · OpenAPI 3.1 (upstream contract) · RFC 9562 (server-generated
+UUIDv7 IDs) · RFC 3339 (UTC `Z` timestamps) · RFC 5545 / RFC 10051
+(iCalendar status and substate). RFC 6902 / RFC 7386 patch formats are
+reference only: `PATCH` uses the JSON:API envelope.
+
+## Development
+
+```bash
+./script/ci-local.sh                  # all local gates
+./script/ci-local.sh --cargo-only     # gates not needing extra CLI tools
+cargo fmt
+cargo clippy --all-targets -- -D warnings
+cargo test                            # also run: cargo test --no-default-features
+cargo doc --no-deps
+```
+
+Planned work and progress are tracked in [TASKS.md](TASKS.md); release
+history in [CHANGELOG.md](CHANGELOG.md); architecture notes in
+[ARCHITECTURE.md](ARCHITECTURE.md); decision records in `docs/adr/`.
+Contributions: [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+AGPL-3.0-or-later — see [LICENSE](LICENSE). This matches the server to keep
+the ecosystem under one copyleft license.

@@ -1,0 +1,33 @@
+[package]
+name = "planner-client"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100.1"
+description = "Typed Rust client for the planner-server v1 HTTP API (JSON:API 1.1, Bearer keys, ETag/If-Match)"
+repository = "https://github.com/Opendojo/planner-client-rust"
+license = "AGPL-3.0-or-later"
+keywords = ["planner", "tasks", "jsonapi", "client", "http"]
+categories = ["api-bindings", "web-programming"]
+
+# The bundled HTTP adapter is optional (AGENTS.md §15#2). Turning it off
+# leaves a transport-agnostic core: implement `Transport` yourself.
+[features]
+default = ["reqwest"]
+reqwest = ["dep:reqwest"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+chrono = { version = "0.4", default-features = false, features = ["std", "serde"] }
+uuid = { version = "1", features = ["serde"] }
+# reqwest 0.13 names its rustls feature `rustls` (aws-lc-rs provider);
+# default-features = false keeps native-tls/OpenSSL out of the graph.
+reqwest = { version = "0.13", default-features = false, features = ["rustls"], optional = true }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt"] }
+
+[lints.rust]
+# No unsafe code is justified in a pure HTTP client (AGENTS.md §2/§12).
+unsafe_code = "forbid"

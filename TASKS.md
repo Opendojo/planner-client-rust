@@ -1,0 +1,88 @@
+# Tasks
+
+Implementation checklist for `planner-client-rust`. **This file is the single
+source of truth for implementation status**: `AGENTS.md` states the direction
+and rules; `README.md` is the user guide. Every step carries a `[ ]` / `[x]`
+marker; do not restate progress in the other two documents.
+
+**Working protocol**
+
+- TDD per AGENTS.md §11: failing test first, then minimal code, same PR.
+- Each group ends with gates green (`fmt --check`, `clippy -D warnings`,
+  `test` for both feature sets, `cargo doc`), `CHANGELOG.md` updated, and
+  this file updated.
+- Open decisions (AGENTS.md §15) are consulted at the group that needs them.
+
+## G0 — Documentation & scaffold (done)
+
+- [x] `AGENTS.md` — binding rules, repository map, dependency graph, contract
+      and standards, security checklist, decision register
+- [x] `README.md` — installation, quickstart, API coverage, errors, transport,
+      standards, development
+- [x] `ARCHITECTURE.md` — descriptive layer and request diagrams
+- [x] `TASKS.md` (this file), `CHANGELOG.md`, `CONTRIBUTING.md`
+- [x] `LICENSE` (AGPL-3.0-or-later, ADR-0004), `deny.toml`, `.gitignore`
+- [x] `rust-toolchain.toml` (1.100.1) and `Cargo.toml` (v0.1.0, edition 2024)
+- [x] `script/files-checksum.sh`, `script/ci-local.sh`
+- [x] ADRs 0001–0004 (license, transport, layout, changelog)
+
+## G1 — Pure model (done)
+
+- [x] `model/id.rs` — `TaskId` parses a UUID string, serializes as text
+- [x] `model/status.rs` — `TaskStatus` / `Substate`, case-insensitive parse,
+      canonical uppercase tokens, upstream transition graph
+- [x] `model/time.rs` — RFC 3339 `Z` serde helpers, lossless fractions
+- [x] `model/task.rs` — `Task` + `TaskAttributes`, `TaskDraft`, validation
+      helpers (title, description, priority, reason)
+- [x] `model/task_patch.rs` — `TaskPatch` builder setters and validation
+- [x] `model/query.rs` — `ListOptions` query encoding, `TaskPage`, `PageMeta`
+- [x] unit tests; gates green; CHANGELOG `[0.1.0]`
+
+## G2 — Wire, ETag and errors (done)
+
+- [x] `etag.rs` — `"v{n}"` parse / `from_version`, rejects malformed values
+- [x] `error.rs` — `Error`, `ErrorKind`, `Problem`; status → kind mapping;
+      `Retry-After` capture; accessors
+- [x] `wire.rs` — JSON:API create/patch envelopes, resource and collection
+      documents, `errors` document; strict type/id checks and conversions
+- [x] unit tests for envelope serde and error mapping
+
+## G3 — Transport seam (done)
+
+- [x] `transport.rs` — `Method`, `Request`, `Response`, `Transport`,
+      `TransportError`; `Arc<T>` delegation
+- [x] `reqwest_transport.rs` — rustls-only reqwest adapter, feature `reqwest`
+- [x] integration tests: fake transport records requests, no live server
+
+## G4 — Client (done)
+
+- [x] `client.rs` — `ClientBuilder`, `Client<T>` with all seven task endpoints
+      plus health/readiness/OpenAPI
+- [x] vendor media type on requests, Bearer header redacted in `Debug`,
+      `If-Match` on PATCH/DELETE, query encoding with literal `page[]` keys
+- [x] status checks, problem-detail decoding, `429` `Retry-After`
+- [x] integration tests for every method, error variants, validation-before-
+      send, and secret redaction
+- [x] doctests compile; `cargo doc --no-deps` warning-free
+
+## G5 — Release readiness (pending)
+
+- [ ] CI workflow: fmt, clippy, tests (both feature sets), docs, `cargo audit`,
+      `cargo deny`; rustdoc deploy
+- [ ] Coverage measurement and per-module targets
+- [ ] Publish `planner-client` 0.1.0 to crates.io; tag `v0.1.0`
+- [ ] Compatibility test against a live `planner-server` 0.2.x instance
+      (opt-in, network-gated)
+
+## Decisions (mirrors AGENTS.md §15)
+
+| # | Decision | Default | Status |
+|---|---|---|---|
+| 1 | License | AGPL-3.0-or-later | locked — ADR-0004 |
+| 2 | HTTP adapter | reqwest + rustls, `Transport` seam | locked — ADR-0002 |
+| 3 | Crate layout | one package, module tree | locked — ADR-0003 |
+| 4 | Changelog layout | dated `## Release` sections | locked — ADR-0004 |
+| 5 | Sync client | out of scope for v1 | deferred |
+| 6 | Generated OpenAPI client | out of scope for v1 | deferred |
+| 7 | Local validation | validate before send; server authoritative | locked |
+| 8 | API version | `/api/v1`; new major for breaking upstream versions | locked |

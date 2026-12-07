@@ -1,0 +1,38 @@
+# Changelog
+
+All notable changes to this project are documented here. Sections follow
+`### [x.y.z] YYYY-MM-DD - one line synthetic title`, newest first, with dates
+taken from git history. Versions follow
+[Semantic Versioning](https://semver.org/) 2.0.0. Every user-visible change
+is released in the same PR with a plain SemVer version: no pre-release
+suffixes. The version in `Cargo.toml`, this file, and the `vX.Y.Z` git tag
+always match.
+
+Binding rules: [AGENTS.md §13](AGENTS.md#13-changelog) and
+[ADR-0004](docs/adr/0004-changelog-and-license.md).
+
+## Release [0.1.0] - 2026-12-07
+
+### [0.1.0] 2026-12-07 - Initial typed Rust client for the planner-server v1 API
+
+- Added the `planner-client` library: `Client` / `ClientBuilder` with health,
+  readiness, OpenAPI, and full task CRUD (`list`, `create`, `get`, `update`,
+  `delete`) over `/api/v1`.
+- Added the pure `model` module: `Task`, `TaskDraft`, `TaskPatch`, `TaskId`,
+  `TaskStatus`, `Substate`, `ListOptions`, `TaskPage`, and RFC 3339 `Z`
+  timestamp serde helpers; local validation of title, priority and reason
+  before sending (ADR-0007-in-upstream; server remains authoritative).
+- Added strict JSON:API 1.1 envelopes (`application/vnd.api+json`), the
+  `"v{n}"` `ETag` newtype, `If-Match` conditional writes, and `page[number]` /
+  `page[size]` query encoding that preserves literal bracket keys.
+- Added typed errors: `Error`, `ErrorKind`, and RFC 9457 problem members
+  (`type`, `title`, numeric `status`, `detail`, `instance`), with `429`
+  `Retry-After` capture and API-key redaction in `Debug`.
+- Added the public `Transport` trait with a rustls-only `reqwest` adapter
+  behind the default `reqwest` feature; `--no-default-features` leaves a
+  transport-agnostic core (ADR-0002).
+- Added TDD coverage: unit tests per module and an integration suite using a
+  fake transport — no live server or network required.
+- Added project documentation: AGENTS.md, README.md, ARCHITECTURE.md,
+  TASKS.md, CONTRIBUTING.md, ADRs 0001–0004, CI scripts and the AGPL-3.0-
+  or-later LICENSE (ADR-0004), matching planner-server.
