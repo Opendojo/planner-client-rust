@@ -65,14 +65,19 @@ marker; do not restate progress in the other two documents.
       send, and secret redaction
 - [x] doctests compile; `cargo doc --no-deps` warning-free
 
-## G5 — Release readiness (pending)
+## G5 — Release readiness (done, except crates.io publish)
 
-- [ ] CI workflow: fmt, clippy, tests (both feature sets), docs, `cargo audit`,
-      `cargo deny`; rustdoc deploy
-- [ ] Coverage measurement and per-module targets
-- [ ] Publish `planner-client` 0.1.0 to crates.io; tag `v0.1.0`
-- [ ] Compatibility test against a live `planner-server` 0.2.x instance
-      (opt-in, network-gated)
+- [x] `.github/workflows/ci.yml`: fmt, clippy and tests in both feature
+      configurations, docs, `cargo audit`, `cargo deny`, coverage and rustdoc
+      deploy from green `main` pushes
+- [x] Coverage measurement with `cargo llvm-cov` and per-module floors in
+      `script/coverage-check.sh` (ADR-0005); AGENTS.md §11/§15 updated
+- [x] `tests/live_server.rs` — opt-in `#[ignore]`d CRUD + ETag compatibility
+      test against a live planner-server 0.2.x (env-gated, never a default CI gate)
+- [x] `cargo package --offline` verification of the publishable crate
+- [x] Annotated `v0.1.0` tag after the release gates
+- [ ] Publish `planner-client` 0.1.0 to crates.io — needs maintainer
+      credentials (`cargo publish`)
 
 ## Decisions (mirrors AGENTS.md §15)
 

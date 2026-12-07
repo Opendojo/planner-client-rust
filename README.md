@@ -186,6 +186,25 @@ cargo test                            # also run: cargo test --no-default-featur
 cargo doc --no-deps
 ```
 
+CI (`.github/workflows/ci.yml`) runs fmt, clippy and tests in **both** feature
+configurations, the dependency audit/policy, per-module coverage floors, and
+publishes rustdoc to GitHub Pages from green `main` pushes. Coverage is
+enforced by `script/coverage-check.sh` after
+`cargo llvm-cov --no-report --all-features` (ADR-0005).
+
+For a compatibility check against a real planner-server 0.2.x, run the opt-in
+test (ignored by default, requires the `reqwest` feature):
+
+```bash
+PLANNER_BASE_URL=https://planner.example \
+PLANNER_API_KEY=planner_… \
+  cargo test --test live_server -- --ignored --nocapture
+```
+
+It creates one task, walks it through `GET` / `PATCH` / `DELETE` with `ETag`,
+and deletes it again. Use a dedicated test key — the plaintext lives only in
+the environment.
+
 Planned work and progress are tracked in [TASKS.md](TASKS.md); release
 history in [CHANGELOG.md](CHANGELOG.md); architecture notes in
 [ARCHITECTURE.md](ARCHITECTURE.md); decision records in `docs/adr/`.

@@ -36,3 +36,10 @@ Binding rules: [AGENTS.md §13](AGENTS.md#13-changelog) and
 - Added project documentation: AGENTS.md, README.md, ARCHITECTURE.md,
   TASKS.md, CONTRIBUTING.md, ADRs 0001–0004, CI scripts and the AGPL-3.0-
   or-later LICENSE (ADR-0004), matching planner-server.
+- Added GitHub Actions CI: fmt, clippy and tests in both feature
+  configurations, dependency audit/policy, docs, per-module coverage floors
+  (ADR-0005) and rustdoc deployment to GitHub Pages.
+- Added an opt-in `#[ignore]`d live-server compatibility test that walks a
+  task through create → GET → PATCH → DELETE with `ETag`, gated by
+  `PLANNER_BASE_URL` / `PLANNER_API_KEY` (ADR-0005).
+- Tagged the release `v0.1.0`; verified `cargo package` builds the crate.

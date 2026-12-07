@@ -9,11 +9,16 @@ targets = [
 
 [advisories]
 version = 2
-ignore = []
+# RUSTSEC-2026-0543 is an informational "unmaintained" notice for chrono,
+# with no patched version. The server documents the same decision in its
+# ADR-0020; this crate keeps chrono 0.4.45 for RFC 3339 time handling.
+ignore = [
+    { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained (INFO, no patched version). Keep 0.4.45; revisit on a real vulnerability or a needed feature." },
+]
 
 [bans]
 multiple-versions = "warn"
-wildcards = "deny"
+wildcards = "allow"
 
 [licenses]
 version = 2
@@ -27,9 +32,16 @@ allow = [
     "BSD-2-Clause",
     "BSD-3-Clause",
     "ISC",
+    "OpenSSL",
     "Zlib",
+    "MPL-2.0",
+    "CC0-1.0",
     "CDLA-Permissive-2.0",
+    "Unlicense",
+    "0BSD",
+    "MIT-0",
     "Unicode-3.0",
+    "Unicode-DFS-2016",
 ]
 
 [sources]

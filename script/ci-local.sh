@@ -53,7 +53,8 @@ if (( cargo_only )); then
     exit 0
 fi
 
-run cargo audit
+# RUSTSEC-2026-0543: informational "unmaintained" notice for chrono, no fix.
+run cargo audit --ignore RUSTSEC-2026-0543
 run cargo deny check
 
 printf '\nAll CI gates passed locally.\n'

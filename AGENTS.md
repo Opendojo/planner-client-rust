@@ -53,12 +53,14 @@ planner-client-rust/              ← single Cargo package (library only)
 ├── Cargo.toml                   [package] planner-client (lib)
 ├── Cargo.lock                   committed
 ├── rust-toolchain.toml          channel = "1.100.1"; rustfmt, clippy
+├── .github/workflows/ci.yml     CI gates + rustdoc deploy
 ├── AGENTS.md  README.md  ARCHITECTURE.md
 ├── TASKS.md  CHANGELOG.md  CONTRIBUTING.md  deny.toml  .gitignore
 ├── LICENSE                      AGPL-3.0-or-later
 ├── docs/adr/                    one decision per numbered file
 ├── script/files-checksum.sh     integrity snapshot (session hygiene, §2/§7)
 ├── script/ci-local.sh           local CI mirror
+├── script/coverage-check.sh     per-module coverage floors (ADR-0005)
 └── src/
     ├── lib.rs                   crate root: crate docs + pub mod façades
     ├── model.rs                 façade: domain types re-exported
@@ -77,7 +79,8 @@ planner-client-rust/              ← single Cargo package (library only)
     ├── client_builder.rs        ClientBuilder, secret redaction, URL checks
     └── client.rs                Client<T: Transport>
     └── tests/                   integration tests import the library
-        └── client.rs            fake Transport, wire-level assertions
+        ├── client.rs            fake Transport, wire-level assertions
+        └── live_server.rs       opt-in, `#[ignore]`d compatibility test
 ```
 
 **Dependency rule (strictly one-way, at module level):** `client → {model,
@@ -107,6 +110,8 @@ check intra-crate module dependencies) — flag violations in PR review.
 | Docs | `cargo doc --no-deps` |
 | Integrity snapshot | `./script/files-checksum.sh` |
 | Local CI mirror | `./script/ci-local.sh` |
+| Coverage | `cargo llvm-cov --no-report --all-features && bash script/coverage-check.sh` |
+| Live compatibility (opt-in) | `PLANNER_BASE_URL=… PLANNER_API_KEY=… cargo test --test live_server -- --ignored` |
 | Dependency audit | `cargo audit && cargo deny check` (CLI tools, not deps) |
 | Git diff (agent-safe) | `git --no-pager diff` |
 
@@ -216,10 +221,14 @@ Checklist for every new / changed request path:
 |---|---|---|
 | unit | `#[cfg(test)]` in each module | tokens, transitions, ID/time/ETag round-trips, validation, error mapping, envelope serde |
 | integration | `tests/client.rs` | fake `Transport`: request URLs, headers, bodies, ETag/`If-Match`, typed errors, redaction |
+| live (opt-in) | `tests/live_server.rs` | `#[ignore]`d CRUD + ETag round-trip against a real planner-server 0.2.x |
 | doctest | README / rustdoc examples | examples compile (`cargo test` runs them) |
 
-- No test needs a running server, network, or clock injection.
+- No default test needs a running server, network, or clock injection.
 - Both feature configurations are tested: default and `--no-default-features`.
+- Coverage floors (ADR-0005): model 80 · wire 80 · error 70 · etag 90 ·
+  transport 60 · client 60 · client_builder 70 · reqwest_transport 20,
+  measured with `cargo llvm-cov` in CI.
 - Snapshot / property-test crates are optional; do not add speculatively.
 
 ## 12. Code style
@@ -280,3 +289,5 @@ file and the README where user-visible → implement test-first.
 | 6 | Generated OpenAPI client | out of scope for v1; the hand-written model mirrors `planner.openapi.yaml` | deferred |
 | 7 | Local validation | validate title / priority / reason before sending; server remains authoritative | locked |
 | 8 | API version | `/api/v1` only; breaking upstream versions get a new client major version | locked |
+| 9 | Coverage thresholds | model 80 / wire 80 / error 70 / etag 90 / transport 60 / client 60 / client_builder 70 / reqwest_transport 20 | locked — ADR-0005 |
+| 10 | Live compatibility test | opt-in `#[ignore]`d integration test, never a default CI gate | locked — ADR-0005 |
