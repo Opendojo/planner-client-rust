@@ -30,7 +30,7 @@ Add to `Cargo.toml`:
 
 ```toml
 [dependencies]
-planner-client = "0.1"
+planner-client = "0.2"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
@@ -39,7 +39,7 @@ feature uses rustls for TLS 1.3 — no OpenSSL system dependency. To bring your
 own HTTP stack, disable defaults and implement `Transport`:
 
 ```toml
-planner-client = { version = "0.1", default-features = false }
+planner-client = { version = "0.2", default-features = false }
 ```
 
 ## Quickstart
@@ -126,8 +126,8 @@ match err {
     Error::Api { kind: ErrorKind::Conflict, .. } => {
         // Illegal status transition: consult the task status graph.
     }
-    Error::Api { problem, .. } if problem.retry_after_secs.is_some() => {
-        // 429: honour problem.retry_after_secs before retrying.
+    _ if err.retry_after().is_some() => {
+        // 429: sleep for err.retry_after() before a bounded retry.
     }
     other => eprintln!("planner request failed: {other}"),
 }
@@ -138,6 +138,49 @@ match err {
 malformed or unexpected bodies; `Error::Validation` covers local input
 checks that fail before a request is sent. The API key is redacted in
 `Debug` output and never appears in an error message.
+
+For consumer-side error taxonomies (for example an MCP tool mapper), prefer
+the predicates over string matching:
+
+| Condition | Predicate |
+|---|---|
+| Any 5xx, including 502/503/504 | `err.is_server_error()` |
+| 5xx or a non-TLS transport failure | `err.is_upstream_unavailable()` |
+| Certificate / TLS handshake failure | `err.is_tls_error()` |
+| 429, 5xx or transient transport failure | `err.is_retryable()` |
+| Retry delay from `Retry-After` | `err.retry_after()` |
+| Coarse transport class | `err.transport_kind()` |
+
+`ErrorKind` is unchanged, so existing exhaustive matches keep compiling.
+
+### TLS with a private CA
+
+For a self-signed local planner-server, trust its PEM CA explicitly.
+Verification stays enabled — there is no insecure option:
+
+```rust,no_run
+# fn example(key: &str) -> Result<(), planner_client::Error> {
+use planner_client::Client;
+let client = Client::builder("https://planner.local", key)?
+    .ca_file("/etc/planner-client/ca.pem")?
+    .build()?;
+# Ok(())
+# }
+```
+
+`ca_pem(bytes)` does the same for an in-memory certificate.
+
+### Retries
+
+The library never retries implicitly. A caller-owned policy should:
+
+1. check `err.is_retryable()` and bound attempts (for MCP: at most two);
+2. sleep for `err.retry_after()` when present;
+3. reuse the same `ETag` when retrying PATCH/DELETE, and treat a resulting
+   `412` as a fresh-state signal rather than retrying blindly.
+
+`409` and `412` are deliberately not retryable — they need a different
+status transition or a freshly fetched task.
 
 ## Bring your own transport
 

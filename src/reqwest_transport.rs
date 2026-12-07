@@ -3,7 +3,30 @@
 use reqwest::Client as InnerClient;
 use reqwest::header::{HeaderName, HeaderValue};
 
-use crate::transport::{Method, Request, Response, Transport, TransportError};
+use crate::transport::{Method, Request, Response, Transport, TransportError, TransportErrorKind};
+
+/// Heuristic for TLS/certificate failures, whose reqwest error kind varies
+/// across hyper/rustls versions. Never used to weaken verification.
+fn is_tls_message(message: &str) -> bool {
+    let lower = message.to_ascii_lowercase();
+    ["certificate", "tls", "rustls", "webpki"]
+        .iter()
+        .any(|needle| lower.contains(needle))
+}
+
+fn classify(error: &reqwest::Error) -> TransportErrorKind {
+    if error.is_timeout() {
+        TransportErrorKind::Timeout
+    } else if error.is_dns() {
+        TransportErrorKind::Dns
+    } else if is_tls_message(&error.to_string()) {
+        TransportErrorKind::Tls
+    } else if error.is_connect() {
+        TransportErrorKind::Connect
+    } else {
+        TransportErrorKind::Other
+    }
+}
 
 /// An async HTTP transport backed by `reqwest` with rustls (TLS 1.3).
 ///
@@ -61,7 +84,7 @@ impl Transport for ReqwestTransport {
         let incoming = outgoing
             .send()
             .await
-            .map_err(|error| TransportError::new(error.to_string()))?;
+            .map_err(|error| TransportError::with_kind(classify(&error), error.to_string()))?;
         let status = incoming.status().as_u16();
         let headers = incoming
             .headers()
@@ -83,5 +106,24 @@ impl Transport for ReqwestTransport {
             headers,
             body,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tls_messages_are_recognized_without_disabling_verification() {
+        assert!(is_tls_message("invalid peer certificate: UnknownIssuer"));
+        assert!(is_tls_message("TLS handshake with rustls failed"));
+        assert!(!is_tls_message("connection refused"));
+        assert!(!is_tls_message("operation timed out"));
+    }
+
+    #[test]
+    fn with_client_keeps_the_inner_client_available() {
+        let transport = ReqwestTransport::with_client(InnerClient::new());
+        let _ = transport.inner();
     }
 }

@@ -1,9 +1,11 @@
 //! Typed client and API errors (JSON:API + RFC 9457).
 
+use std::time::Duration;
+
 use serde::Deserialize;
 use thiserror::Error;
 
-use crate::transport::TransportError;
+use crate::transport::{TransportError, TransportErrorKind};
 
 /// Problem-detail members carried inside a JSON:API `errors` object.
 ///
@@ -139,11 +141,132 @@ impl Error {
     pub fn retry_after_secs(&self) -> Option<u64> {
         self.problem().and_then(|problem| problem.retry_after_secs)
     }
+
+    /// Return the retry delay as a duration, ready for a caller-owned sleep.
+    ///
+    /// The client never retries implicitly; retry policy belongs to the
+    /// application (and must reuse the same `ETag` for conditional writes).
+    pub fn retry_after(&self) -> Option<Duration> {
+        self.retry_after_secs().map(Duration::from_secs)
+    }
+
+    /// Whether this is a TLS/certificate failure (a configuration problem).
+    pub fn is_tls_error(&self) -> bool {
+        matches!(self, Self::Transport(error) if error.kind() == TransportErrorKind::Tls)
+    }
+
+    /// Whether the server answered with a 5xx status.
+    pub fn is_server_error(&self) -> bool {
+        match self {
+            Self::Api { status, .. } | Self::UnexpectedStatus { status, .. } => *status >= 500,
+            _ => false,
+        }
+    }
+
+    /// Whether this failure means the upstream is unavailable.
+    ///
+    /// Covers every 5xx status and every transport failure except TLS
+    /// misconfiguration, so a tool-error mapper can use one predicate.
+    pub fn is_upstream_unavailable(&self) -> bool {
+        self.is_server_error()
+            || matches!(self, Self::Transport(error) if error.kind() != TransportErrorKind::Tls)
+    }
+
+    /// Whether a bounded retry is reasonable.
+    ///
+    /// `429`, 5xx, and transient connection failures qualify. `409` / `412`
+    /// deliberately do not: those need a different ETag or status transition.
+    pub fn is_retryable(&self) -> bool {
+        match self {
+            Self::Api { kind, .. } => *kind == ErrorKind::TooManyRequests || self.is_server_error(),
+            Self::UnexpectedStatus { status, .. } => *status == 429 || *status >= 500,
+            Self::Transport(error) => matches!(
+                error.kind(),
+                TransportErrorKind::Timeout
+                    | TransportErrorKind::Dns
+                    | TransportErrorKind::Connect
+                    | TransportErrorKind::Other
+            ),
+            _ => false,
+        }
+    }
+
+    /// Return the transport classification, if this is a transport failure.
+    pub fn transport_kind(&self) -> Option<TransportErrorKind> {
+        match self {
+            Self::Transport(error) => Some(error.kind()),
+            _ => None,
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn api(status: u16) -> Error {
+        Error::Api {
+            status,
+            kind: ErrorKind::from_status(status).unwrap_or(ErrorKind::Internal),
+            problem: Problem {
+                status,
+                ..Problem::default()
+            },
+        }
+    }
+
+    #[test]
+    fn helpers_cover_all_server_errors_and_transport_classes() {
+        for status in [500, 501, 502, 503, 504, 599] {
+            assert!(api(status).is_server_error(), "{status}");
+            assert!(api(status).is_upstream_unavailable(), "{status}");
+            assert!(api(status).is_retryable(), "{status}");
+        }
+        assert!(!api(404).is_upstream_unavailable());
+        assert!(!api(409).is_retryable());
+        assert!(!api(412).is_retryable());
+
+        let unexpected = Error::UnexpectedStatus {
+            status: 503,
+            problem: None,
+        };
+        assert!(unexpected.is_upstream_unavailable());
+        assert!(unexpected.is_server_error());
+
+        let timeout = Error::Transport(TransportError::with_kind(
+            TransportErrorKind::Timeout,
+            "timeout",
+        ));
+        assert!(timeout.is_upstream_unavailable());
+        assert!(timeout.is_retryable());
+        assert!(!timeout.is_tls_error());
+
+        let tls = Error::Transport(TransportError::with_kind(
+            TransportErrorKind::Tls,
+            "bad certificate",
+        ));
+        assert!(tls.is_tls_error());
+        assert!(!tls.is_upstream_unavailable());
+        assert!(!tls.is_retryable());
+    }
+
+    #[test]
+    fn retry_after_is_a_typed_duration() {
+        let rate_limited = Error::Api {
+            status: 429,
+            kind: ErrorKind::TooManyRequests,
+            problem: Problem {
+                retry_after_secs: Some(3),
+                ..Problem::default()
+            },
+        };
+        assert_eq!(
+            rate_limited.retry_after(),
+            Some(std::time::Duration::from_secs(3))
+        );
+        assert!(rate_limited.is_retryable());
+        assert_eq!(api(500).retry_after(), None);
+    }
 
     #[test]
     fn maps_every_documented_status() {

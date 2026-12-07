@@ -66,19 +66,51 @@ impl Response {
     }
 }
 
+/// Broad classification of an HTTP transport failure.
+///
+/// Callers that map errors onto their own taxonomy (for example an MCP tool
+/// error mapper) should use this rather than parsing messages. A TLS failure
+/// is deliberately distinct: it is a configuration problem, not an
+/// unavailable upstream, and must never suggest disabling verification.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum TransportErrorKind {
+    /// Certificate or TLS handshake failure.
+    Tls,
+    /// Request timeout.
+    Timeout,
+    /// DNS resolution failure.
+    Dns,
+    /// TCP connect failure.
+    Connect,
+    /// Anything else (header/body construction, local errors).
+    Other,
+}
+
 /// A failure in the HTTP stack, before the API responded.
-#[derive(Debug, Error)]
+#[derive(Clone, Debug, Error)]
 #[error("transport failure: {message}")]
 pub struct TransportError {
+    kind: TransportErrorKind,
     message: String,
 }
 
 impl TransportError {
-    /// Create a transport error with a client-safe message.
+    /// Create an unclassified transport error with a client-safe message.
     pub fn new(message: impl Into<String>) -> Self {
+        Self::with_kind(TransportErrorKind::Other, message)
+    }
+
+    /// Create a classified transport error.
+    pub fn with_kind(kind: TransportErrorKind, message: impl Into<String>) -> Self {
         Self {
+            kind,
             message: message.into(),
         }
+    }
+
+    /// Return the failure classification.
+    pub fn kind(&self) -> TransportErrorKind {
+        self.kind
     }
 
     /// Return the message.
@@ -129,5 +161,14 @@ mod tests {
     fn transport_error_keeps_the_message() {
         let error = TransportError::new("connection refused");
         assert_eq!(error.message(), "connection refused");
+        assert_eq!(error.kind(), TransportErrorKind::Other);
+    }
+
+    #[test]
+    fn transport_error_carries_a_classified_kind() {
+        let tls = TransportError::with_kind(TransportErrorKind::Tls, "invalid certificate");
+        assert_eq!(tls.kind(), TransportErrorKind::Tls);
+        assert_eq!(tls.message(), "invalid certificate");
+        assert!(tls.to_string().contains("invalid certificate"));
     }
 }

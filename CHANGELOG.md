@@ -11,6 +11,28 @@ always match.
 Binding rules: [AGENTS.md §13](AGENTS.md#13-changelog) and
 [ADR-0004](docs/adr/0004-changelog-and-license.md).
 
+## Release [0.2.0] - 2026-12-08
+
+### [0.2.0] 2026-12-08 - Add CA trust and typed transport classification for consumers
+
+- Added `ClientBuilder::ca_file` / `ca_pem` (default `reqwest` feature): trust
+  an extra PEM certificate authority for a self-signed local planner-server;
+  TLS verification stays on and no insecure option exists (ADR-0006).
+- Added `TransportErrorKind { Tls, Timeout, Dns, Connect, Other }`,
+  `TransportError::kind()`, and reqwest adapter classification via
+  `is_timeout` / `is_dns` / `is_connect` plus a conservative TLS check
+  (ADR-0006).
+- Added non-breaking `Error` predicates: `retry_after()`, `is_server_error()`,
+  `is_upstream_unavailable()`, `is_tls_error()`, `is_retryable()` and
+  `transport_kind()`. Every 5xx (including 502/503/504) now folds into
+  `is_upstream_unavailable`; `ErrorKind` is unchanged, so existing matches
+  keep compiling (ADR-0006).
+- Documented that the library never retries implicitly; callers own bounded
+  retry policy and must reuse the same `ETag` for conditional writes
+  (ADR-0006).
+- Added a PEM CA test fixture and unit/integration tests for classification,
+  CA validation, typed retry delays and the error predicates.
+
 ## Release [0.1.0] - 2026-12-07
 
 ### [0.1.0] 2026-12-07 - Initial typed Rust client for the planner-server v1 API

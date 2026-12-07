@@ -212,6 +212,10 @@ Checklist for every new / changed request path:
 - [ ] Response status, media type and body shape checked before decoding
 - [ ] TLS via rustls in the bundled adapter; a custom transport must document
       its own TLS posture
+- [ ] Extra CA trust only through `ClientBuilder::ca_file` / `ca_pem`; never
+      disable verification
+- [ ] Transport failures classified (`TransportErrorKind`), and 5xx folded
+      via `Error::is_upstream_unavailable` in the consumer's error mapper
 
 ## 11. Testing policy (TDD)
 
@@ -291,3 +295,6 @@ file and the README where user-visible → implement test-first.
 | 8 | API version | `/api/v1` only; breaking upstream versions get a new client major version | locked |
 | 9 | Coverage thresholds | model 80 / wire 80 / error 70 / etag 90 / transport 60 / client 60 / client_builder 70 / reqwest_transport 20 | locked — ADR-0005 |
 | 10 | Live compatibility test | opt-in `#[ignore]`d integration test, never a default CI gate | locked — ADR-0005 |
+| 11 | CA trust | `ClientBuilder::ca_file` / `ca_pem`; verification always on, no insecure option | locked — ADR-0006 |
+| 12 | Transport classification | `TransportErrorKind` + `Error` predicates; `ErrorKind` unchanged | locked — ADR-0006 |
+| 13 | Retry policy | caller-owned; library exposes `retry_after()` / `is_retryable()` only | locked — ADR-0006 |

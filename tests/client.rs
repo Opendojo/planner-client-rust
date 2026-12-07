@@ -1,11 +1,12 @@
 //! Wire-level integration tests using a fake transport (no live server).
 
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use planner_client::model::Substate;
 use planner_client::{
     Client, ClientBuilder, ETag, Error, ErrorKind, ListOptions, Request, Response, Sort, TaskDraft,
-    TaskId, TaskPatch, TaskStatus, Transport, TransportError,
+    TaskId, TaskPatch, TaskStatus, Transport, TransportError, TransportErrorKind,
 };
 
 const ID: &str = "019963f0-1e4a-7d6b-8c12-2f5b6b7a9c01";
@@ -371,4 +372,66 @@ fn timestamp_reexport_is_available() {
             .expect("timestamp")
             .timestamp()
     );
+}
+
+#[derive(Clone, Debug)]
+struct FailingTransport {
+    failure: TransportError,
+}
+
+impl Transport for FailingTransport {
+    async fn send(&self, _request: Request) -> Result<Response, TransportError> {
+        Err(self.failure.clone())
+    }
+}
+
+#[tokio::test]
+async fn unmapped_5xx_statuses_fold_into_upstream_unavailable() {
+    for status in [502, 503, 504] {
+        let transport = FakeTransport::answering(status, error_json(status, "upstream"));
+        let error = client(transport)
+            .get_task(&TaskId::parse(ID).expect("id"))
+            .await
+            .expect_err("server error");
+        assert!(error.is_server_error(), "{status}");
+        assert!(error.is_upstream_unavailable(), "{status}");
+        assert!(error.is_retryable(), "{status}");
+        assert!(!error.is_tls_error(), "{status}");
+        assert_eq!(error.retry_after(), None);
+    }
+}
+
+#[tokio::test]
+async fn transport_failures_are_classified_for_tool_error_mapping() {
+    let timeout = client(FailingTransport {
+        failure: TransportError::with_kind(TransportErrorKind::Timeout, "timed out"),
+    })
+    .health()
+    .await
+    .expect_err("timeout");
+    assert!(matches!(timeout, Error::Transport(_)));
+    assert!(timeout.is_upstream_unavailable());
+    assert!(timeout.is_retryable());
+    assert!(!timeout.is_tls_error());
+
+    let tls = client(FailingTransport {
+        failure: TransportError::with_kind(TransportErrorKind::Tls, "bad certificate"),
+    })
+    .health()
+    .await
+    .expect_err("tls failure");
+    assert!(tls.is_tls_error());
+    assert!(!tls.is_upstream_unavailable());
+    assert!(!tls.is_retryable());
+}
+
+#[tokio::test]
+async fn retry_after_is_exposed_as_a_duration() {
+    let transport = FakeTransport::answering(429, error_json(429, "too-many-requests"))
+        .with_header("Retry-After", "7");
+    let error = client(transport)
+        .list_tasks(&ListOptions::default())
+        .await
+        .expect_err("rate limited");
+    assert_eq!(error.retry_after(), Some(Duration::from_secs(7)));
 }

@@ -8,6 +8,8 @@ use crate::ReqwestTransport;
 #[cfg(feature = "reqwest")]
 use crate::client::Client;
 use crate::error::Error;
+#[cfg(feature = "reqwest")]
+use reqwest::Certificate;
 
 pub(super) const USER_AGENT: &str = concat!("planner-client-rust/", env!("CARGO_PKG_VERSION"));
 
@@ -22,11 +24,24 @@ impl fmt::Debug for Secret {
 }
 
 /// Builder for the bundled reqwest-backed client.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct ClientBuilder {
     pub(super) base_url: String,
     pub(super) api_key: Secret,
     timeout: Option<Duration>,
+    ca_pem: Option<Vec<u8>>,
+}
+
+impl fmt::Debug for ClientBuilder {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("ClientBuilder")
+            .field("base_url", &self.base_url)
+            .field("api_key", &self.api_key)
+            .field("timeout", &self.timeout)
+            .field("ca_certificate", &self.ca_pem.is_some())
+            .finish()
+    }
 }
 
 impl ClientBuilder {
@@ -48,6 +63,7 @@ impl ClientBuilder {
             base_url,
             api_key: Secret(api_key),
             timeout: None,
+            ca_pem: None,
         })
     }
 
@@ -57,12 +73,51 @@ impl ClientBuilder {
         self
     }
 
+    /// Trust an additional PEM certificate authority.
+    ///
+    /// Use this for a self-signed local planner-server. TLS verification
+    /// remains enabled — there is no insecure fallback.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Config`] when the file cannot be read or the PEM is
+    /// not a valid certificate.
+    #[cfg(feature = "reqwest")]
+    pub fn ca_file(self, path: impl AsRef<std::path::Path>) -> Result<Self, Error> {
+        let pem = std::fs::read(path.as_ref())
+            .map_err(|error| Error::Config(format!("cannot read CA file: {error}")))?;
+        self.ca_pem(&pem)
+    }
+
+    /// Trust an additional PEM certificate authority held in memory.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Config`] when `pem` is not a valid certificate.
+    #[cfg(feature = "reqwest")]
+    pub fn ca_pem(mut self, pem: &[u8]) -> Result<Self, Error> {
+        let text = std::str::from_utf8(pem)
+            .map_err(|_| Error::Config("CA certificate must be UTF-8 PEM".to_string()))?;
+        if !text.contains("-----BEGIN CERTIFICATE-----") {
+            return Err(Error::Config("CA PEM has no certificate block".to_string()));
+        }
+        Certificate::from_pem(pem)
+            .map_err(|error| Error::Config(format!("invalid CA certificate: {error}")))?;
+        self.ca_pem = Some(pem.to_vec());
+        Ok(self)
+    }
+
     /// Build a client using `reqwest` over rustls.
     #[cfg(feature = "reqwest")]
     pub fn build(self) -> Result<Client<ReqwestTransport>, Error> {
         let mut builder = reqwest::Client::builder().user_agent(USER_AGENT);
         if let Some(timeout) = self.timeout {
             builder = builder.timeout(timeout);
+        }
+        if let Some(pem) = self.ca_pem.as_ref() {
+            let certificate = Certificate::from_pem(pem)
+                .map_err(|error| Error::Config(format!("invalid CA certificate: {error}")))?;
+            builder = builder.add_root_certificate(certificate);
         }
         let inner = builder
             .build()
@@ -110,5 +165,35 @@ mod tests {
         let debug = format!("{builder:?}");
         assert!(!debug.contains("planner_secret"));
         assert!(debug.contains("<redacted>"));
+    }
+
+    #[cfg(feature = "reqwest")]
+    #[test]
+    fn ca_file_rejects_missing_or_invalid_pem() {
+        let builder =
+            ClientBuilder::new("https://planner.example", "planner_key").expect("builder");
+        assert!(matches!(
+            builder.clone().ca_file("/no/such/ca.pem"),
+            Err(Error::Config(_))
+        ));
+        assert!(matches!(
+            builder.ca_pem(b"not a certificate"),
+            Err(Error::Config(_))
+        ));
+    }
+
+    #[cfg(feature = "reqwest")]
+    #[test]
+    fn ca_file_accepts_a_valid_pem() {
+        let pem = std::fs::read(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/ca.pem"
+        ))
+        .expect("fixture");
+        let builder = ClientBuilder::new("https://planner.example", "planner_key")
+            .expect("builder")
+            .ca_pem(&pem)
+            .expect("valid CA");
+        let _ = format!("{builder:?}");
     }
 }

@@ -25,7 +25,13 @@
 //! different HTTP stack or runtime.
 //!
 //! The API key is only ever placed in an `Authorization` header; its `Debug`
-//! representation is redacted.
+//! representation is redacted. A self-signed upstream can be trusted through
+//! `ClientBuilder::ca_file` / `ca_pem` — TLS verification is never disabled.
+//!
+//! Errors expose consumer-friendly predicates: `Error::is_server_error`,
+//! `Error::is_upstream_unavailable`, `Error::is_tls_error`,
+//! `Error::is_retryable`, and `Error::retry_after`. The library never retries
+//! implicitly; retry policy belongs to the calling application.
 
 pub mod model;
 
@@ -50,4 +56,4 @@ pub use model::{
 };
 #[cfg(feature = "reqwest")]
 pub use reqwest_transport::ReqwestTransport;
-pub use transport::{Method, Request, Response, Transport, TransportError};
+pub use transport::{Method, Request, Response, Transport, TransportError, TransportErrorKind};

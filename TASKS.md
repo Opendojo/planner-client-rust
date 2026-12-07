@@ -76,8 +76,21 @@ marker; do not restate progress in the other two documents.
       test against a live planner-server 0.2.x (env-gated, never a default CI gate)
 - [x] `cargo package --offline` verification of the publishable crate
 - [x] Annotated `v0.1.0` tag after the release gates
-- [ ] Publish `planner-client` 0.1.0 to crates.io — needs maintainer
-      credentials (`cargo publish`)
+- [ ] Publish `planner-client` to crates.io — needs maintainer credentials
+      (`cargo publish`; current version 0.2.0)
+
+## G6 — Consumer-facing hardening (0.2.0, done)
+
+- [x] `ClientBuilder::ca_file` / `ca_pem` with a PEM fixture test; TLS
+      verification always on (ADR-0006)
+- [x] `TransportErrorKind` and reqwest classification; `TransportError::kind()`
+- [x] `Error::{retry_after, is_retryable, is_server_error,
+      is_upstream_unavailable, is_tls_error, transport_kind}` — all 5xx folded,
+      `ErrorKind` unchanged
+- [x] ADR-0006, AGENTS.md §10/§15, README and CHANGELOG updated
+- [x] MCP dependency moved to `version = "0.2"` with documented path →
+      registry handoff and git-tag fallback
+- [x] Gates green in both feature configurations; tagged `v0.2.0`
 
 ## Decisions (mirrors AGENTS.md §15)
 
@@ -91,3 +104,8 @@ marker; do not restate progress in the other two documents.
 | 6 | Generated OpenAPI client | out of scope for v1 | deferred |
 | 7 | Local validation | validate before send; server authoritative | locked |
 | 8 | API version | `/api/v1`; new major for breaking upstream versions | locked |
+| 9 | Coverage thresholds | per-module floors, ADR-0005 | locked — ADR-0005 |
+| 10 | Live compatibility test | opt-in, never a default CI gate | locked — ADR-0005 |
+| 11 | CA trust | `ca_file` / `ca_pem`, verification always on | locked — ADR-0006 |
+| 12 | Transport classification | `TransportErrorKind` + `Error` predicates | locked — ADR-0006 |
+| 13 | Retry policy | caller-owned, library exposes `retry_after()` / `is_retryable()` | locked — ADR-0006 |
