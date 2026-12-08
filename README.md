@@ -1,6 +1,8 @@
 # planner-client-rust
 
 [![docs](https://img.shields.io/badge/docs-rustdoc-blue)](https://Opendojo.github.io/planner-client-rust/planner_client/)
+[![codecov](https://codecov.io/gh/Opendojo/planner-client-rust/branch/main/graph/badge.svg)](https://codecov.io/gh/Opendojo/planner-client-rust)
+[![CI workflow](https://github.com/opendojo/planner-client-rust/actions/workflows/ci.yml/badge.svg)](https://github.com/Opendojo/planner-client-rust/actions)
 [![license](https://img.shields.io/badge/license-AGPL--3.0--or--later-blue)](LICENSE)
 
 **`planner-client`** is a Rust library for talking to
@@ -233,7 +235,10 @@ CI (`.github/workflows/ci.yml`) runs fmt, clippy and tests in **both** feature
 configurations, the dependency audit/policy, per-module coverage floors, and
 publishes rustdoc to GitHub Pages from green `main` pushes. Coverage is
 enforced by `script/coverage-check.sh` after
-`cargo llvm-cov --no-report --all-features` (ADR-0005).
+`cargo llvm-cov --no-report --all-features` (ADR-0005). The badges above
+populate once a green `main` run has completed; the Codecov badge additionally
+requires the repository to be activated in Codecov and a `CODECOV_TOKEN`
+repository secret.
 
 For a compatibility check against a real planner-server 0.2.x, run the opt-in
 test (ignored by default, requires the `reqwest` feature):
