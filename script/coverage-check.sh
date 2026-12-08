@@ -16,6 +16,8 @@ awk -F: '
     sub(/^.*src\//, "", file)
     split(file, parts, "/")
     dir = parts[1]
+    # src/wire.rs -> "wire"; src/model/task.rs -> "model".
+    sub(/\.rs$/, "", dir)
   }
   /^LF:/ { lines[dir] += $2 }
   /^LH:/ { hit[dir] += $2 }
