@@ -28,6 +28,10 @@
 //! representation is redacted. A self-signed upstream can be trusted through
 //! `ClientBuilder::ca_file` / `ca_pem` — TLS verification is never disabled.
 //!
+//! `ListOptions` supports the upstream 0.3 filter/sort grammar through the
+//! typed `Filter` and `SortSpec` APIs; invalid queries are rejected locally
+//! before a request is sent, and the 0.2 aliases remain available.
+//!
 //! Errors expose consumer-friendly predicates: `Error::is_server_error`,
 //! `Error::is_upstream_unavailable`, `Error::is_tls_error`,
 //! `Error::is_retryable`, and `Error::retry_after`. The library never retries
@@ -51,7 +55,8 @@ pub use client_builder::ClientBuilder;
 pub use error::{Error, ErrorKind, Problem};
 pub use etag::ETag;
 pub use model::{
-    ListOptions, PageMeta, Sort, Substate, Task, TaskAttributes, TaskDraft, TaskId, TaskPage,
+    Filter, FilterField, FilterOp, ListOptions, MAX_FILTERS, MAX_PAGE_SIZE, PageMeta, Sort,
+    SortField, SortKey, SortSpec, Substate, Task, TaskAttributes, TaskDraft, TaskId, TaskPage,
     TaskPatch, TaskStatus,
 };
 #[cfg(feature = "reqwest")]

@@ -73,7 +73,11 @@ impl<T: Transport> Client<T> {
     }
 
     /// List tasks with optional filters and pagination.
+    ///
+    /// Invalid queries are rejected locally as [`Error::Validation`] before
+    /// any request is sent (AGENTS.md §9 / upstream ADR-0021).
     pub async fn list_tasks(&self, options: &ListOptions) -> Result<TaskPage, Error> {
+        options.validate().map_err(Error::Validation)?;
         let response = self
             .send(
                 Method::Get,

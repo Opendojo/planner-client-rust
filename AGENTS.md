@@ -70,6 +70,8 @@ planner-client-rust/              ← single Cargo package (library only)
     │   ├── status.rs            TaskStatus, Substate, transition graph
     │   ├── id.rs                TaskId newtype
     │   ├── time.rs              RFC 3339 `Z` serde helpers (crate-private)
+    │   ├── filter.rs            FilterField / FilterOp / Filter
+    │   ├── sort.rs              SortField / SortKey / SortSpec, legacy Sort
     │   └── query.rs             ListOptions, TaskPage, PageMeta
     ├── etag.rs                  ETag (`"v{n}"`) parse / from_version
     ├── error.rs                 Error, ErrorKind, Problem
@@ -80,6 +82,7 @@ planner-client-rust/              ← single Cargo package (library only)
     └── client.rs                Client<T: Transport>
     └── tests/                   integration tests import the library
         ├── client.rs            fake Transport, wire-level assertions
+        ├── query_filters.rs     filter/sort wire grammar + legacy regression
         └── live_server.rs       opt-in, `#[ignore]`d compatibility test
 ```
 
@@ -199,6 +202,15 @@ Client rules: send the vendor media type on every task request; omit unknown
 query keys; keep `If-Match` off GET/POST; treat every 4xx/5xx as a typed
 error with the problem members preserved; `Retry-After` is surfaced on `429`.
 
+List queries follow upstream ADR-0021 ([ADR-0007](docs/adr/0007-generic-list-filters.md)):
+`filter[field]=value`, `[in]`, `[gte]` / `[lt]`, `[none]=true`, and an ordered
+comma-separated `sort` of up to three fields. Fields and operators are closed
+whitelists; filters are ANDed; `status` / `assignee` and legacy `sort` tokens
+remain aliases. `ListOptions::validate` rejects conflicts, repeated keys,
+caps, inverted bounds and malformed values locally as `Error::Validation`.
+Bracketed keys stay literal and timestamps keep `:` because the server parses
+`RawQuery` without percent-decoding.
+
 ## 10. Transport and security rules
 
 Checklist for every new / changed request path:
@@ -298,3 +310,4 @@ file and the README where user-visible → implement test-first.
 | 11 | CA trust | `ClientBuilder::ca_file` / `ca_pem`; verification always on, no insecure option | locked — ADR-0006 |
 | 12 | Transport classification | `TransportErrorKind` + `Error` predicates; `ErrorKind` unchanged | locked — ADR-0006 |
 | 13 | Retry policy | caller-owned; library exposes `retry_after()` / `is_retryable()` only | locked — ADR-0006 |
+| 14 | Generic list filters / sorting | typed closed whitelists, local validation, legacy aliases kept | locked — ADR-0007 |

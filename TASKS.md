@@ -92,6 +92,21 @@ marker; do not restate progress in the other two documents.
       registry handoff and git-tag fallback
 - [x] Gates green in both feature configurations; tagged `v0.2.0`
 
+## G7 — planner-server 0.3.0 filter/sort support (done)
+
+- [x] RED tests first: `tests/query_filters.rs` pins the exact wire grammar
+      and a byte-identical legacy regression
+- [x] `model/filter.rs`: `FilterField` / `FilterOp` / `Filter` with typed
+      constructors and local validation
+- [x] `model/sort.rs`: `SortField` / `SortKey` / `SortSpec` (max 3 keys) and
+      the legacy `Sort` alias
+- [x] `model/query.rs`: `filter` / `filters` / `sort_by`, alias conflict and
+      repeated-key checks, literal brackets and literal timestamp colons
+- [x] `client.rs`: `Error::Validation` before any request; ADR-0007,
+      AGENTS.md §9, README and CHANGELOG updated
+- [x] All gates green (41 unit + 15 integration + 5 filter tests); model
+      coverage 90.5%; tagged `v0.3.0`
+
 ## Decisions (mirrors AGENTS.md §15)
 
 | # | Decision | Default | Status |
@@ -109,3 +124,4 @@ marker; do not restate progress in the other two documents.
 | 11 | CA trust | `ca_file` / `ca_pem`, verification always on | locked — ADR-0006 |
 | 12 | Transport classification | `TransportErrorKind` + `Error` predicates | locked — ADR-0006 |
 | 13 | Retry policy | caller-owned, library exposes `retry_after()` / `is_retryable()` | locked — ADR-0006 |
+| 14 | Generic list filters / sorting | typed whitelists, local validation, legacy aliases | locked — ADR-0007 |

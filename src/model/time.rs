@@ -3,7 +3,7 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Deserializer, Serializer};
 
-fn format_z(value: DateTime<Utc>) -> String {
+pub(crate) fn format_z(value: DateTime<Utc>) -> String {
     let text = value.format("%Y-%m-%dT%H:%M:%S%.f").to_string();
     format!("{text}Z")
 }

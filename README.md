@@ -32,7 +32,7 @@ Add to `Cargo.toml`:
 
 ```toml
 [dependencies]
-planner-client = "0.2"
+planner-client = "0.3"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
@@ -41,7 +41,7 @@ feature uses rustls for TLS 1.3 — no OpenSSL system dependency. To bring your
 own HTTP stack, disable defaults and implement `Transport`:
 
 ```toml
-planner-client = { version = "0.2", default-features = false }
+planner-client = { version = "0.3", default-features = false }
 ```
 
 ## Quickstart
@@ -113,6 +113,49 @@ let one = client.get_task(&id).await?;
 
 `ListOptions` emits `page[number]` / `page[size]` literally — the server
 parses the raw query string and rejects percent-encoded bracket keys.
+
+### Generic filters and sorting (server 0.3.0)
+
+Use the typed filter/sort API for ranges, null presence and multi-key
+ordering. Filters are ANDed; `in` is OR within one field:
+
+```rust,no_run
+# use planner_client::{Client, Filter, FilterField, ListOptions, SortField, SortKey, SortSpec, TaskStatus};
+# use planner_client::model::{DateTime, Utc};
+# async fn example(client: &Client<planner_client::ReqwestTransport>) -> Result<(), planner_client::Error> {
+let from = DateTime::parse_from_rfc3339("2026-12-08T22:00:00Z").expect("timestamp").with_timezone(&Utc);
+let to = DateTime::parse_from_rfc3339("2026-12-15T22:00:00Z").expect("timestamp").with_timezone(&Utc);
+let options = ListOptions::default()
+    .filter(Filter::status_in([TaskStatus::Pending, TaskStatus::InProcess]))
+    .filter(Filter::due_window(from, to))
+    .filter(Filter::is_null(FilterField::CompletedAt))
+    .sort_by(
+        SortSpec::new([
+            SortKey::asc(SortField::Due),
+            SortKey::desc(SortField::CreatedAt),
+        ])
+        .expect("sort spec"),
+    )
+    .page(1, 25);
+let page = client.list_tasks(&options).await?;
+# Ok(())
+# }
+```
+
+| Wire key | Builder | Meaning |
+|---|---|---|
+| `filter[field]=value` | `Filter::eq` / `Filter::status` / `Filter::substate` | exact match |
+| `filter[field][in]=a,b` | `Filter::in_values` / `Filter::status_in` | any listed value |
+| `filter[field][gte]` / `[lt]` | `Filter::gte` / `lt` / `priority_range` / `due_window` | half-open range |
+| `filter[field][none]=true` | `Filter::is_null` | only rows where the column is `NULL` |
+| `sort=field,-field` | `SortSpec` / `SortKey`, up to three keys | ordered, `-` = descending |
+
+Ranges are limited to `priority`, `version`, `due`, `created_at`, `updated_at`
+and `completed_at`; `[none]` is limited to nullable columns. Text fields
+support exact and `in` only — there is no `contains` operator. `status` /
+`assignee` and the original `Sort` enum remain supported aliases (mixing an
+alias with a generic filter on the same field is rejected). Invalid queries
+fail locally as `Error::Validation` before a request is sent (ADR-0007).
 
 ## Errors
 

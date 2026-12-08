@@ -11,6 +11,28 @@ always match.
 Binding rules: [AGENTS.md §13](AGENTS.md#13-changelog) and
 [ADR-0004](docs/adr/0004-changelog-and-license.md).
 
+## Release [0.3.0] - 2026-12-08
+
+### [0.3.0] 2026-12-08 - Support planner-server 0.3 generic filters and multi-key sorting
+
+- Added `FilterField` / `FilterOp` / `Filter` and `SortField` / `SortKey` /
+      `SortSpec`, mirroring the closed whitelists from upstream ADR-0021:
+      exact, `in`, half-open `gte`/`lt` ranges and `[none]` null presence.
+- Added ergonomic constructors (`Filter::status`, `status_in`, `substate`,
+      `priority_range`, `due_window`, `due_after`, `due_before`) and
+      `ListOptions::{filter, filters, sort_by}` while keeping the 0.2
+      `status`/`assignee` aliases and `Sort` enum unchanged (ADR-0007).
+- Added local validation that rejects the server's `400` cases before any
+      request: conflicting aliases, repeated keys, more than 20 filter keys
+      or three sort keys, improper operators, inverted bounds, unknown
+      tokens and non-`Z` timestamps. Timestamp values keep literal colons;
+      bracketed keys stay unencoded for the server's raw-query parser.
+- Added 5 wire-contract tests pinning the exact query grammar, including a
+      byte-identical legacy regression test, plus unit coverage of every
+      filter/sort field and operator (model coverage 90.5%).
+- Documented the grammar in README and AGENTS.md §9, with ADR-0007;
+      `planner-client-mcp` moves its version requirement to `0.3`.
+
 ## Release [0.2.0] - 2026-12-08
 
 ### [0.2.0] 2026-12-08 - Add CA trust and typed transport classification for consumers
