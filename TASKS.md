@@ -65,7 +65,7 @@ marker; do not restate progress in the other two documents.
       send, and secret redaction
 - [x] doctests compile; `cargo doc --no-deps` warning-free
 
-## G5 — Release readiness (done, except crates.io publish)
+## G5 — Release readiness (done; crates.io publication deferred)
 
 - [x] `.github/workflows/ci.yml`: fmt, clippy and tests in both feature
       configurations, docs, `cargo audit`, `cargo deny`, coverage and rustdoc
@@ -73,11 +73,12 @@ marker; do not restate progress in the other two documents.
 - [x] Coverage measurement with `cargo llvm-cov` and per-module floors in
       `script/coverage-check.sh` (ADR-0005); AGENTS.md §11/§15 updated
 - [x] `tests/live_server.rs` — opt-in `#[ignore]`d CRUD + ETag compatibility
-      test against a live planner-server 0.2.x (env-gated, never a default CI gate)
+      test against a live planner-server 0.3.x (env-gated, never a default CI gate)
 - [x] `cargo package --offline` verification of the publishable crate
 - [x] Annotated `v0.1.0` tag after the release gates
-- [ ] Publish `planner-client` to crates.io — needs maintainer credentials
-      (`cargo publish`; current version 0.2.0)
+- [x] crates.io publication **deferred by maintainer decision** — no registry
+      release; consume via path dependency or the pushed `v0.x.y` git tags
+      (current version 0.3.0)
 
 ## G6 — Consumer-facing hardening (0.2.0, done)
 
@@ -125,3 +126,4 @@ marker; do not restate progress in the other two documents.
 | 12 | Transport classification | `TransportErrorKind` + `Error` predicates | locked — ADR-0006 |
 | 13 | Retry policy | caller-owned, library exposes `retry_after()` / `is_retryable()` | locked — ADR-0006 |
 | 14 | Generic list filters / sorting | typed whitelists, local validation, legacy aliases | locked — ADR-0007 |
+| 15 | crates.io publication | deferred; path dependency or pushed git tags | locked |

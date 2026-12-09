@@ -311,3 +311,4 @@ file and the README where user-visible → implement test-first.
 | 12 | Transport classification | `TransportErrorKind` + `Error` predicates; `ErrorKind` unchanged | locked — ADR-0006 |
 | 13 | Retry policy | caller-owned; library exposes `retry_after()` / `is_retryable()` only | locked — ADR-0006 |
 | 14 | Generic list filters / sorting | typed closed whitelists, local validation, legacy aliases kept | locked — ADR-0007 |
+| 15 | crates.io publication | deferred by maintainer decision; consume via path or pushed git tags | locked |

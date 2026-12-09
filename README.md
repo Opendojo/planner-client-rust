@@ -28,12 +28,19 @@ through the public `Transport` trait without changing your domain code.
 
 ## Install
 
-Add to `Cargo.toml`:
+**There is no crates.io release** — publication is deliberately deferred. Use
+a local path dependency (clone this repository next to your project):
 
 ```toml
 [dependencies]
-planner-client = "0.3"
+planner-client = { path = "../planner-client-rust" }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+```
+
+Or pin the pushed git tag:
+
+```toml
+planner-client = { git = "https://github.com/Opendojo/planner-client-rust.git", tag = "v0.3.0" }
 ```
 
 Requires Rust **1.100.1** or newer (edition 2024). The default `reqwest`
@@ -41,7 +48,7 @@ feature uses rustls for TLS 1.3 — no OpenSSL system dependency. To bring your
 own HTTP stack, disable defaults and implement `Transport`:
 
 ```toml
-planner-client = { version = "0.3", default-features = false }
+planner-client = { path = "../planner-client-rust", default-features = false }
 ```
 
 ## Quickstart
