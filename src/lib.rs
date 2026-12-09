@@ -30,7 +30,9 @@
 //!
 //! `ListOptions` supports the upstream 0.3 filter/sort grammar through the
 //! typed `Filter` and `SortSpec` APIs; invalid queries are rejected locally
-//! before a request is sent, and the 0.2 aliases remain available.
+//! before a request is sent, and the 0.2 aliases remain available. Server 0.4
+//! text search is available through `Filter::contains` and `TextSearch` (with
+//! `SortField::Score` for relevance ordering).
 //!
 //! Errors expose consumer-friendly predicates: `Error::is_server_error`,
 //! `Error::is_upstream_unavailable`, `Error::is_tls_error`,
@@ -55,9 +57,9 @@ pub use client_builder::ClientBuilder;
 pub use error::{Error, ErrorKind, Problem};
 pub use etag::ETag;
 pub use model::{
-    Filter, FilterField, FilterOp, ListOptions, MAX_FILTERS, MAX_PAGE_SIZE, PageMeta, Sort,
-    SortField, SortKey, SortSpec, Substate, Task, TaskAttributes, TaskDraft, TaskId, TaskPage,
-    TaskPatch, TaskStatus,
+    Filter, FilterField, FilterOp, ListOptions, MAX_FILTERS, MAX_PAGE_SIZE, MAX_QUERY_CHARS,
+    MAX_TOKEN_CHARS, MAX_TOKENS, PageMeta, Sort, SortField, SortKey, SortSpec, Substate, Task,
+    TaskAttributes, TaskDraft, TaskId, TaskPage, TaskPatch, TaskStatus, TextSearch,
 };
 #[cfg(feature = "reqwest")]
 pub use reqwest_transport::ReqwestTransport;

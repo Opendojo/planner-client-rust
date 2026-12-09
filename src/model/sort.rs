@@ -45,6 +45,8 @@ pub enum SortField {
     CompletedAt,
     /// Server-generated UUIDv7 id.
     Id,
+    /// Relevance score from `q` (only valid with a text search, ADR-0022).
+    Score,
 }
 
 impl SortField {
@@ -62,6 +64,7 @@ impl SortField {
             Self::UpdatedAt => "updated_at",
             Self::CompletedAt => "completed_at",
             Self::Id => "id",
+            Self::Score => "score",
         }
     }
 
@@ -84,6 +87,7 @@ impl SortField {
             "updated_at" => Some(Self::UpdatedAt),
             "completed_at" => Some(Self::CompletedAt),
             "id" => Some(Self::Id),
+            "score" => Some(Self::Score),
             _ => None,
         }
     }
@@ -141,6 +145,11 @@ impl SortSpec {
         Ok(Self(keys))
     }
 
+    /// Whether `score` is one of the keys (only valid with `q`).
+    pub(crate) fn uses_score(&self) -> bool {
+        self.0.iter().any(|key| key.field == SortField::Score)
+    }
+
     /// The comma-separated server token (`-field` means descending).
     pub(crate) fn as_token(&self) -> String {
         self.0
@@ -183,6 +192,7 @@ mod tests {
             SortField::UpdatedAt,
             SortField::CompletedAt,
             SortField::Id,
+            SortField::Score,
         ];
         for field in fields {
             assert_eq!(SortField::parse(field.as_token()), Some(field));

@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 use planner_client::model::{DateTime, Utc};
 use planner_client::{
     Client, Error, Filter, FilterField, ListOptions, Request, Response, Sort, SortField, SortKey,
-    SortSpec, TaskStatus, Transport, TransportError,
+    SortSpec, TaskStatus, TextSearch, Transport, TransportError,
 };
 
 #[derive(Clone, Debug)]
@@ -159,6 +159,64 @@ async fn invalid_queries_fail_locally_without_a_request() {
         assert!(matches!(error, Error::Validation(_)), "{error}");
         assert!(transport.requests.lock().expect("lock").is_empty());
     }
+}
+
+#[tokio::test]
+async fn contains_and_token_search_use_the_server_grammar() {
+    let transport = Capture::default();
+    let options = ListOptions::default()
+        .filter(Filter::contains(FilterField::Title, "TLS cert"))
+        .search(TextSearch::new("  Rotate   CERTificates ").expect("search"))
+        .sort_by(SortSpec::new([SortKey::desc(SortField::Score)]).expect("sort"));
+    client_with(&transport)
+        .list_tasks(&options)
+        .await
+        .expect("list");
+    assert_eq!(
+        query(&transport),
+        "q=Rotate%20%20%20CERTificates&filter[title][contains]=TLS%20cert&sort=-score"
+    );
+}
+
+#[tokio::test]
+async fn search_explicit_sort_keeps_the_callers_order() {
+    let transport = Capture::default();
+    let options = ListOptions::default()
+        .search(TextSearch::new("two words").expect("search"))
+        .sort_by(SortSpec::new([SortKey::asc(SortField::Due)]).expect("sort"))
+        .filter(Filter::contains(FilterField::Assignee, "ada"));
+    client_with(&transport)
+        .list_tasks(&options)
+        .await
+        .expect("list");
+    assert_eq!(
+        query(&transport),
+        "q=two%20words&filter[assignee][contains]=ada&sort=due"
+    );
+}
+
+#[tokio::test]
+async fn invalid_search_queries_fail_locally() {
+    let cases: Vec<ListOptions> = vec![
+        ListOptions::default().filter(Filter::contains(FilterField::Status, "PENDING")),
+        ListOptions::default().filter(Filter::contains(FilterField::Title, "  ")),
+        ListOptions::default()
+            .sort_by(SortSpec::new([SortKey::desc(SortField::Score)]).expect("sort")),
+    ];
+    for options in cases {
+        let transport = Capture::default();
+        let error = client_with(&transport)
+            .list_tasks(&options)
+            .await
+            .expect_err("invalid search query");
+        assert!(matches!(error, Error::Validation(_)), "{error}");
+        assert!(transport.requests.lock().expect("lock").is_empty());
+    }
+
+    assert!(TextSearch::new("x".repeat(257)).is_err());
+    assert!(TextSearch::new(["x"; 11].join(" ")).is_err());
+    assert!(TextSearch::new("x".repeat(65)).is_err());
+    assert!(TextSearch::new("   ").is_err());
 }
 
 #[test]

@@ -108,6 +108,19 @@ marker; do not restate progress in the other two documents.
 - [x] All gates green (41 unit + 15 integration + 5 filter tests); model
       coverage 90.5%; tagged `v0.3.0`
 
+## G8 — planner-server 0.4.0 text search (done)
+
+- [x] RED tests first for `[contains]`, `q`, `sort=score` and every search cap
+- [x] `model/filter.rs`: `FilterField::text()`, `FilterOp::Contains`,
+      `Filter::contains` and local blank/whitelist checks
+- [x] `model/search.rs`: `TextSearch` with 256/10/64 caps and percent-encoded
+      `q` emission
+- [x] `model/sort.rs`: `SortField::Score`; `score` rejected without `q`
+- [x] ADR-0008, AGENTS.md §9, README and CHANGELOG updated; MCP dependency
+      moved to `0.4`
+- [x] Gates green (44 unit + 15 integration + 8 search tests); model
+      coverage 93.3%; tagged `v0.4.0`
+
 ## Decisions (mirrors AGENTS.md §15)
 
 | # | Decision | Default | Status |
@@ -127,3 +140,4 @@ marker; do not restate progress in the other two documents.
 | 13 | Retry policy | caller-owned, library exposes `retry_after()` / `is_retryable()` | locked — ADR-0006 |
 | 14 | Generic list filters / sorting | typed whitelists, local validation, legacy aliases | locked — ADR-0007 |
 | 15 | crates.io publication | deferred; path dependency or pushed git tags | locked |
+| 16 | Offline text search | `Filter::contains`, `TextSearch`, `SortField::Score` | locked — ADR-0008 |

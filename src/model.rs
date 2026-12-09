@@ -6,6 +6,7 @@
 mod filter;
 mod id;
 mod query;
+mod search;
 mod sort;
 mod status;
 mod task;
@@ -15,6 +16,7 @@ mod time;
 pub use filter::{Filter, FilterField, FilterOp};
 pub use id::TaskId;
 pub use query::{ListOptions, MAX_FILTERS, MAX_PAGE_SIZE, PageMeta, TaskPage};
+pub use search::{MAX_QUERY_CHARS, MAX_TOKEN_CHARS, MAX_TOKENS, TextSearch};
 pub use sort::{Sort, SortField, SortKey, SortSpec};
 pub use status::{Substate, TaskStatus};
 pub use task::{Task, TaskAttributes, TaskDraft};

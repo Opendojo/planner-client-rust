@@ -40,7 +40,7 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 Or pin the pushed git tag:
 
 ```toml
-planner-client = { git = "https://github.com/Opendojo/planner-client-rust.git", tag = "v0.3.0" }
+planner-client = { git = "https://github.com/Opendojo/planner-client-rust.git", tag = "v0.4.0" }
 ```
 
 Requires Rust **1.100.1** or newer (edition 2024). The default `reqwest`
@@ -163,6 +163,32 @@ support exact and `in` only — there is no `contains` operator. `status` /
 `assignee` and the original `Sort` enum remain supported aliases (mixing an
 alias with a generic filter on the same field is rejected). Invalid queries
 fail locally as `Error::Validation` before a request is sent (ADR-0007).
+
+### Text search (server 0.4.0)
+
+`Filter::contains` is a case-insensitive substring match on `title`,
+`description`, `assignee`, `reason` and `estimated_duration`. `TextSearch`
+maps to `q`: whitespace-separated tokens are ANDed across title, description,
+assignee and reason; the server can use no extension and no network (ADR-0008).
+
+```rust,no_run
+# use planner_client::{Client, Filter, FilterField, ListOptions, SortField, SortKey, SortSpec, TextSearch};
+# async fn example(client: &Client<planner_client::ReqwestTransport>) -> Result<(), planner_client::Error> {
+let options = ListOptions::default()
+    .filter(Filter::contains(FilterField::Title, "TLS cert"))
+    .search(TextSearch::new("rotate certificates").expect("search"))
+    .sort_by(SortSpec::new([SortKey::desc(SortField::Score)]).expect("sort"));
+let matches = client.list_tasks(&options).await?;
+# Ok(())
+# }
+```
+
+`sort=score` requires a `q`; otherwise the client rejects it locally. When
+`q` is present without an explicit sort, the server orders by relevance
+(`score DESC, id ASC`). `q` is capped at 256 characters, 10 tokens and 64
+characters per token — `TextSearch::new` checks the same limits before a
+request. Search terms are percent-encoded; the 0.4 server decodes query values
+before tokenizing.
 
 ## Errors
 

@@ -3,6 +3,7 @@
 use serde::Deserialize;
 
 use super::filter::{Filter, FilterOp};
+use super::search::TextSearch;
 use super::sort::{Sort, SortSpec};
 use super::status::TaskStatus;
 use super::task::Task;
@@ -27,6 +28,8 @@ pub struct ListOptions {
     pub sort: Option<Sort>,
     /// Generic filter clauses, ANDed by the server.
     pub filters: Vec<Filter>,
+    /// Offline multi-term text search, ANDed with the filters.
+    pub search: Option<TextSearch>,
     /// Generic multi-key ordering.
     pub sort_spec: Option<SortSpec>,
     /// 1-based page number.
@@ -69,6 +72,12 @@ impl ListOptions {
         self
     }
 
+    /// Add an offline multi-term text search (`q`).
+    pub fn search(mut self, value: TextSearch) -> Self {
+        self.search = Some(value);
+        self
+    }
+
     /// Set generic multi-key ordering.
     pub fn sort_by(mut self, value: SortSpec) -> Self {
         self.sort_spec = Some(value);
@@ -91,6 +100,9 @@ impl ListOptions {
     pub(crate) fn validate(&self) -> Result<(), String> {
         if self.sort.is_some() && self.sort_spec.is_some() {
             return Err("legacy sort and sort spec cannot be combined".to_string());
+        }
+        if self.sort_spec.as_ref().is_some_and(SortSpec::uses_score) && self.search.is_none() {
+            return Err("sort=score requires a text search".to_string());
         }
         let pairs = self.filter_pairs();
         if pairs.len() > MAX_FILTERS {
@@ -149,6 +161,10 @@ impl ListOptions {
             .filter(|value| !value.trim().is_empty())
         {
             encoded.push(format!("assignee={}", encode(assignee)));
+        }
+        if let Some(search) = &self.search {
+            // The server percent-decodes values before tokenizing (ADR-0022).
+            encoded.push(format!("q={}", encode_value(search.as_str())));
         }
         for (key, values) in self.filter_pairs() {
             let value = values

@@ -94,6 +94,18 @@ impl FilterField {
         )
     }
 
+    /// Whether the column supports `[contains]` text search (ADR-0022).
+    pub const fn text(self) -> bool {
+        matches!(
+            self,
+            Self::Title
+                | Self::Description
+                | Self::Assignee
+                | Self::Reason
+                | Self::EstimatedDuration
+        )
+    }
+
     /// Whether the column supports `[gte]` / `[lt]` ranges.
     pub const fn rangeable(self) -> bool {
         matches!(
@@ -119,6 +131,8 @@ pub enum FilterOp {
     Gte(String),
     /// `filter[field][lt]=value` — exclusive upper bound.
     Lt(String),
+    /// `filter[field][contains]=term` — case-insensitive substring.
+    Contains(String),
     /// A half-open range: two wire keys, `gte` and `lt`.
     Range { from: String, to: String },
     /// `filter[field][none]=true` — `IS NULL`.
@@ -166,6 +180,14 @@ impl Filter {
         Self {
             field,
             op: FilterOp::Lt(value.into()),
+        }
+    }
+
+    /// Case-insensitive substring match on a text field (ADR-0022).
+    pub fn contains(field: FilterField, term: impl Into<String>) -> Self {
+        Self {
+            field,
+            op: FilterOp::Contains(term.into()),
         }
     }
 
@@ -248,6 +270,10 @@ impl Filter {
             FilterOp::Lt(value) => {
                 vec![(format!("{base}[lt]"), vec![canonical(self.field, value)])]
             }
+            FilterOp::Contains(value) => vec![(
+                format!("{base}[contains]"),
+                vec![canonical(self.field, value)],
+            )],
             FilterOp::Range { from, to } => vec![
                 (format!("{base}[gte]"), vec![canonical(self.field, from)]),
                 (format!("{base}[lt]"), vec![canonical(self.field, to)]),
@@ -287,6 +313,21 @@ impl Filter {
                 values.iter().map(String::as_str).collect()
             }
             FilterOp::Gte(value) | FilterOp::Lt(value) => vec![value],
+            FilterOp::Contains(value) => {
+                if !self.field.text() {
+                    return Err(format!(
+                        "filter[{}] does not support contains",
+                        self.field.as_token()
+                    ));
+                }
+                if value.trim().is_empty() {
+                    return Err(format!(
+                        "filter[{}][contains] must not be blank",
+                        self.field.as_token()
+                    ));
+                }
+                return Ok(());
+            }
             FilterOp::Range { from, to } => {
                 validate_value(self.field, from)?;
                 validate_value(self.field, to)?;
@@ -417,6 +458,43 @@ mod tests {
         assert_eq!(pairs.len(), 2);
         assert_eq!(pairs[0].0, "filter[priority][gte]");
         assert_eq!(pairs[1].0, "filter[priority][lt]");
+    }
+
+    #[test]
+    fn text_fields_and_contains_are_whitelisted() {
+        for field in [
+            FilterField::Title,
+            FilterField::Description,
+            FilterField::Assignee,
+            FilterField::Reason,
+            FilterField::EstimatedDuration,
+        ] {
+            assert!(field.text(), "{field:?}");
+            let pairs = Filter::contains(field, "TLS cert").pairs();
+            assert_eq!(
+                pairs[0].0,
+                format!("filter[{}][contains]", field.as_token())
+            );
+            assert!(Filter::contains(field, "TLS cert").validate().is_ok());
+        }
+        for field in [
+            FilterField::Status,
+            FilterField::Substate,
+            FilterField::Priority,
+            FilterField::Due,
+            FilterField::Version,
+            FilterField::CreatedAt,
+            FilterField::UpdatedAt,
+            FilterField::CompletedAt,
+        ] {
+            assert!(!field.text(), "{field:?}");
+            assert!(Filter::contains(field, "x").validate().is_err());
+        }
+        assert!(
+            Filter::contains(FilterField::Title, "  ")
+                .validate()
+                .is_err()
+        );
     }
 
     #[test]

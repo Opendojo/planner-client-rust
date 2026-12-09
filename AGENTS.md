@@ -71,6 +71,7 @@ planner-client-rust/              ← single Cargo package (library only)
     │   ├── id.rs                TaskId newtype
     │   ├── time.rs              RFC 3339 `Z` serde helpers (crate-private)
     │   ├── filter.rs            FilterField / FilterOp / Filter
+    │   ├── search.rs            TextSearch (q) + caps (ADR-0008)
     │   ├── sort.rs              SortField / SortKey / SortSpec, legacy Sort
     │   └── query.rs             ListOptions, TaskPage, PageMeta
     ├── etag.rs                  ETag (`"v{n}"`) parse / from_version
@@ -208,8 +209,17 @@ comma-separated `sort` of up to three fields. Fields and operators are closed
 whitelists; filters are ANDed; `status` / `assignee` and legacy `sort` tokens
 remain aliases. `ListOptions::validate` rejects conflicts, repeated keys,
 caps, inverted bounds and malformed values locally as `Error::Validation`.
-Bracketed keys stay literal and timestamps keep `:` because the server parses
-`RawQuery` without percent-decoding.
+Bracketed keys stay literal. Timestamps keep `:` (the 0.3 server did not
+percent-decode); since 0.4 the server decodes `%HH` in all query values, so
+`q` and `[contains]` terms are percent-encoded safely.
+
+0.4 text search adds `filter[text-field][contains]=term` (case-insensitive
+substring on `title`, `description`, `assignee`, `reason`,
+`estimated_duration`) and `q=term1 term2` across the first four of those
+(upstream ADR-0022 / [ADR-0008](docs/adr/0008-offline-text-search.md)).
+Tokens are ANDed; relevance is `score DESC` by default and `sort=score` is
+rejected locally without `q`. The client enforces the caps: 256 characters,
+at most 10 tokens of at most 64 characters each.
 
 ## 10. Transport and security rules
 
@@ -312,3 +322,4 @@ file and the README where user-visible → implement test-first.
 | 13 | Retry policy | caller-owned; library exposes `retry_after()` / `is_retryable()` only | locked — ADR-0006 |
 | 14 | Generic list filters / sorting | typed closed whitelists, local validation, legacy aliases kept | locked — ADR-0007 |
 | 15 | crates.io publication | deferred by maintainer decision; consume via path or pushed git tags | locked |
+| 16 | Offline text search | `Filter::contains` + `TextSearch` for `q`, `SortField::Score`, local caps | locked — ADR-0008 |

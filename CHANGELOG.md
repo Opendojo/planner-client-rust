@@ -11,6 +11,25 @@ always match.
 Binding rules: [AGENTS.md §13](AGENTS.md#13-changelog) and
 [ADR-0004](docs/adr/0004-changelog-and-license.md).
 
+## Release [0.4.0] - 2026-12-09
+
+### [0.4.0] 2026-12-09 - Add offline text search to task lists
+
+- Added `Filter::contains` on the five text fields
+  (`title`, `description`, `assignee`, `reason`, `estimated_duration`) via
+  `FilterField::text()` and `FilterOp::Contains` (upstream ADR-0022).
+- Added `TextSearch` for the `q` parameter with the server's caps: 256
+  characters, at most 10 whitespace tokens of at most 64 characters each;
+  `ListOptions::search` emits a percent-encoded `q` value.
+- Added `SortField::Score` and local rejection of `sort=score` without `q`;
+  an explicit caller sort is left intact (the server appends its own
+  relevance tie-break).
+- Added eight wire-contract tests for `[contains]`, `q`, relevance sorting
+  and every search cap, plus unit coverage of the text whitelist (model
+  coverage 93.3%); legacy and 0.3 query strings remain byte-identical.
+- Documented search in README and AGENTS.md §9 with ADR-0008; bumped the
+  client and the MCP dependency to 0.4.0.
+
 ## Release [0.3.0] - 2026-12-08
 
 ### [0.3.0] 2026-12-08 - Support planner-server 0.3 generic filters and multi-key sorting
